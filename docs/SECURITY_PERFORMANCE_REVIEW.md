@@ -551,6 +551,69 @@ Unless marked otherwise, times are from a fast x86 host; expect roughly 5–10×
   - **Login and logout:** the widgets appear and disappear without a reload.
   - **Earlier security fixes:** the S1 SVG XSS is still blocked, `javascript:` URLs return 400, and there are 0 CSP violations.
 
+## Security review, December 2026 (v2.0.0 + unreleased)
+
+Checked on 2026-12-29 against `main` at 0d6221d.
+
+**Method.** I read the whole server and the client's security-relevant parts. Every locked package version (251 server, 225 client) was checked with `npm audit` and separately against the OSV.dev database, and the main advisories were read online. Suspected problems were then reproduced on an unpatched copy of the app, and the same scripts were run again on the patched copy. "Verified" means reproduced that way.
+
+### Vulnerable packages
+
+All were clean in October; every advisory below was published since. After the updates, `npm audit` and OSV both report 0 on both sides.
+
+| Package | Was → now | Advisory | Could it be used against Flame? |
+|---|---|---|---|
+| `ws` | 8.22.0 → 8.23.4 | CVE-2026-140009, high | **Yes, without logging in (verified).** One connection to `/socket` that sends pings and never reads took the server from 97 MB to 708 MB in 2 s. Patched: stays at 91 MB. |
+| `body-parser` | 2.3.0 → 2.4.0 | CVE-2026-111181, high | **Yes according to the advisory, not reproduced.** It describes a crash from one request without logging in, and Flame parses JSON on every route. 60 payload variants did not crash 2.3.0 on Node 22.24. |
+| `multer` | 2.4.0 → 2.5.0 | CVE-2026-113872, high | No. Needs an asynchronous `fileFilter`; Flame's is synchronous and behind login. |
+| `dompurify` | 3.4.16 → 3.5.2 | 5 advisories, highest high | No. They need `SAFE_FOR_TEMPLATES`, `IN_PLACE` or XHTML parsing, which Flame doesn't use. |
+| `react-router` | 7.18.4 → 7.18.8 | CVE-2026-139995, -139996, high | No. Both are in server-side rendering code. |
+| `vite` | 8.3.4 → 8.4.6 | CVE-2026-140097, **critical** | **Developers only.** Remote code execution on a dev server open to the network, which `npm start` (`vite --host`) and the Skaffold setup are. Not in the image. |
+| `undici` | 6.29.0, 8.11.2 → 8.14.1 | 8 advisories, highest high | Unlikely. Loaded only for Kubernetes discovery, which talks to the cluster API. |
+| `cron-parser` | 4.9.0 → removed | CVE-2026-137058, moderate | No. The schedules were constants. |
+| `tar` | 7.5.22 → 8.2.3 | 23 advisories, highest high | No. Only unpacks SQLite's source and Node's headers during the image build. |
+| `ip-address`, `qs`, `semver` | patched | moderate | No reachable path found. |
+
+**Decisions**
+
+- **`node-schedule` was replaced, not overridden.** `cron-parser` is only fixed in 5.x, which `node-schedule` can't use. `utils/everyMinutes.js` covers the two intervals Flame has (1 and 15 minutes, on the clock).
+- **`tar` and `node-gyp` are overridden together.** `sqlite3` 6.0.1 (the latest) asks for `tar` 7 and `node-gyp` 12, and `tar` is only fixed in 8.x. Overriding `tar` alone breaks the multi-arch image build: `node-gyp` 12 fails with "extract needs input or file". With `node-gyp` 13 the source build works (compiled on x64 with Node 22, and the result was used for the checks below). Both overrides can go when `sqlite3` updates its own ranges. `node-gyp` 13 asks for Node 22.22.2+ or 24.15+, which only matters when compiling SQLite.
+- **`helmet` 9 and `@types/node` 26 were left** as major versions with no security reason to move.
+
+**Outside npm**
+
+- **Node.js:** the 2026-12-09 release (24.24.0, 22.24.0) fixes 17 vulnerabilities. The Dockerfiles use `node:24-alpine`, so a new image build picks it up, but images published before then don't have it. The one headline issue (CVE-2026-143941) is in HTTP/2, which Flame doesn't serve.
+- **SQLite:** `sqlite3` 6.0.1 bundles SQLite 3.52.0. The 2026 SQLite CVEs found are in the full-text search and session extensions, which Flame doesn't use, and Flame runs no SQL supplied by users. No newer `sqlite3` exists. Accepted.
+- **Flame itself:** three CVEs exist for the original Flame (up to 2.4.0). Login rate limiting (CVE-2026-100501) and tokens surviving a password change (CVE-2026-100502) were already fixed here. The settings leak to visitors (CVE-2026-100418) was mostly fixed; the rest is D1 below.
+- **Not checked:** the Alpine packages in the image. There is no Docker in this environment, so rerun the scan from [IMAGE_CVE_REVIEW.md](IMAGE_CVE_REVIEW.md) on the next image.
+
+### Problems in Flame's own code
+
+| ID | Severity | Finding | Status |
+|---|---|---|---|
+| D1 | Medium | **`/api/config` gave visitors `dockerHost` and `updateUrl`,** and `/api/version/latest` gave them the custom URL (verified). An open Docker API address is a useful target. | **Fixed** |
+| D2 | High (reliability) | **Docker secrets alone didn't start Flame** (verified). `PASSWORD` was checked before the secrets were read, so the README's example exited with "PASSWORD is not set". | **Fixed:** secrets are read first |
+| D3 | High (data) | **The backup made before migrations was incomplete** (verified). It copied `db.sqlite` without the write-ahead log, which holds up to about 4 MB of recent changes. | **Fixed:** `VACUUM INTO` |
+| D4 | Medium | **No SIGTERM handler.** `docker stop` waited 10 s, then killed the process, leaving changes only in the log file from D3. | **Fixed:** exits cleanly, with the log merged into `db.sqlite` (verified) |
+| D5 | Medium | **Simultaneous settings saves lost one of the two,** 50 times out of 50 (verified), and `config.json` was rewritten in place. | **Fixed:** one at a time, atomic replace; 0 of 50 |
+| D6 | Low | **Wrong 500 errors** for icons over 5 MB and for requests without a body (verified). | **Fixed:** 413 and 400 |
+| D7 | Low | **Deleting a category removed its bookmarks in the background,** where a database error would have been an unhandled rejection (code-read; no failure in 15 tries). | **Fixed:** one transaction |
+| D8 | Low | **CI jobs used the default token permissions.** | **Fixed:** `contents: read` |
+
+### Open recommendations
+
+1. **Automate dependency updates.** 15 packages became vulnerable in under three months with nothing reporting it: CI runs `npm audit || true`. Dependabot plus a weekly image rebuild would also deliver Node and Alpine fixes.
+2. **Leave build tools out of the image.** The server never loads `tar`, `node-gyp` or `prebuild-install` (measured), and about 19 MB of `sqlite3` is compiler leftovers. Removing them saves space and future scanner noise. `@kubernetes/client-node` (62 MB of 148 MB) is the other big part (SV8).
+3. **Uploaded icons are never deleted** when an app or bookmark is deleted or gets another icon (verified), and they are not in the backup export.
+4. **`access.log` grows forever.** Add rotation by size.
+5. **Check setting values on save and import.** An unknown `useOrdering` makes `/api/apps` fail for everyone (verified). Only an admin or an imported backup can set it.
+6. **Move the login token from `localStorage` to an `HttpOnly` cookie** (the open part of S6).
+7. **Pin GitHub Actions to commit hashes,** at least in the workflow that holds the Docker Hub token.
+
+### Verification
+
+261/261 server tests (11 new), client build and type check clean. On a patched server that used the compiled SQLite and the unpatched copy's data folder, a Chromium run covered login with a good and a bad password, creating apps, a malicious SVG icon (still sanitized), the settings pages, saving a setting, and the live connection.
+
 ## Feature comparison (researched 2026-10-10)
 
 **How this was researched.** A research agent used web search and fetched project pages. GitHub's API was unreachable from this session, so star counts are approximate. Items marked (u) are unverified.
