@@ -1,4 +1,4 @@
-const schedule = require('node-schedule');
+const everyMinutes = require('./everyMinutes');
 const refreshWeather = require('./refreshWeather');
 const refreshWeatherIfStale = require('./refreshWeatherIfStale');
 const createWeatherTick = require('./weatherTick');
@@ -31,7 +31,7 @@ module.exports = async function () {
     refresh: refreshWeather,
     onError: (err) => logger.log(err.message, 'ERROR'),
   });
-  schedule.scheduleJob('updateWeather', '0 */15 * * * *', weatherTick);
+  everyMinutes(15, weatherTick);
 
   // Fetch once at startup when the stored weather is older than one tick or
   // predates the forecast fields (first start after upgrading), so the widget
@@ -59,7 +59,7 @@ module.exports = async function () {
     idleWindowMs,
     onError: (err) => logger.log(`App sync failed: ${err.message}`, 'ERROR'),
   });
-  schedule.scheduleJob('syncApps', '0 * * * * *', syncTick);
+  everyMinutes(1, syncTick);
 
   // Run one sync at startup so discovered apps appear promptly instead of after
   // the first scheduled tick.
