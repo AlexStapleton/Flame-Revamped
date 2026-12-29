@@ -8,6 +8,8 @@ Weather and Pi-hole are now only shown to logged-in users, and calendars are hid
 **Security** (details in [docs/SECURITY_PERFORMANCE_REVIEW.md](docs/SECURITY_PERFORMANCE_REVIEW.md), "Security review, December 2026")
 - Updated every package with a known vulnerability (15 across server and client). The most important is `ws` (CVE-2026-140009): anyone who could reach Flame could make it run out of memory without logging in. `body-parser` (CVE-2026-111181), `multer`, `undici`, DOMPurify, React Router and Vite are updated too.
 - `node-schedule` is removed, because its `cron-parser` dependency has an advisory with no compatible fix. Its two fixed intervals now use a small built-in timer.
+- The Docker image no longer contains the tools that build SQLite (39 packages, including `tar` and `node-gyp`), which the server never used. It is about 10% smaller.
+- Dependabot now opens weekly pull requests for outdated packages.
 - Visitors who aren't logged in no longer get the Docker host or a custom update URL from `/api/config` and `/api/version/latest`. Both can name internal servers.
 
 **Fixes**

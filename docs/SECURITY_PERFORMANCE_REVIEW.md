@@ -577,7 +577,7 @@ All were clean in October; every advisory below was published since. After the u
 **Decisions**
 
 - **`node-schedule` was replaced, not overridden.** `cron-parser` is only fixed in 5.x, which `node-schedule` can't use. `utils/everyMinutes.js` covers the two intervals Flame has (1 and 15 minutes, on the clock).
-- **`tar` and `node-gyp` are overridden together.** `sqlite3` 6.0.1 (the latest) asks for `tar` 7 and `node-gyp` 12, and `tar` is only fixed in 8.x. Overriding `tar` alone breaks the multi-arch image build: `node-gyp` 12 fails with "extract needs input or file". With `node-gyp` 13 the source build works (compiled on x64 with Node 22, and the result was used for the checks below). Both overrides can go when `sqlite3` updates its own ranges. `node-gyp` 13 asks for Node 22.22.2+ or 24.15+, which only matters when compiling SQLite.
+- **`tar` and `node-gyp` are overridden together.** `sqlite3` 6.0.1 (the latest) asks for `tar` 7 and `node-gyp` 12, and `tar` is only fixed in 8.x. Overriding `tar` alone breaks the multi-arch image build: `node-gyp` 12 fails with "extract needs input or file". With `node-gyp` 13 the source build works (compiled in the Alpine image for x64 and, emulated, arm64; both ran). Both overrides can go when `sqlite3` updates its own ranges. `node-gyp` 13 asks for Node 22.22.2+ or 24.15+, which only matters when compiling SQLite.
 - **`helmet` 9 and `@types/node` 26 were left** as major versions with no security reason to move.
 
 **Outside npm**
@@ -585,7 +585,7 @@ All were clean in October; every advisory below was published since. After the u
 - **Node.js:** the 2026-12-09 release (24.24.0, 22.24.0) fixes 17 vulnerabilities. The Dockerfiles use `node:24-alpine`, so a new image build picks it up, but images published before then don't have it. The one headline issue (CVE-2026-143941) is in HTTP/2, which Flame doesn't serve.
 - **SQLite:** `sqlite3` 6.0.1 bundles SQLite 3.52.0. The 2026 SQLite CVEs found are in the full-text search and session extensions, which Flame doesn't use, and Flame runs no SQL supplied by users. No newer `sqlite3` exists. Accepted.
 - **Flame itself:** three CVEs exist for the original Flame (up to 2.4.0). Login rate limiting (CVE-2026-100501) and tokens surviving a password change (CVE-2026-100502) were already fixed here. The settings leak to visitors (CVE-2026-100418) was mostly fixed; the rest is D1 below.
-- **Not checked:** the Alpine packages in the image. There is no Docker in this environment, so rerun the scan from [IMAGE_CVE_REVIEW.md](IMAGE_CVE_REVIEW.md) on the next image.
+- **The image:** a Trivy scan of the newly built image (Alpine 3.25.1, Node 24.24.0) finds 0 vulnerabilities in the 28 Alpine packages and the Node packages. As a check on the scanner, an old `ws` added to the image was found.
 
 ### Problems in Flame's own code
 
@@ -602,17 +602,38 @@ All were clean in October; every advisory below was published since. After the u
 
 ### Open recommendations
 
-1. **Automate dependency updates.** 15 packages became vulnerable in under three months with nothing reporting it: CI runs `npm audit || true`. Dependabot plus a weekly image rebuild would also deliver Node and Alpine fixes.
-2. **Leave build tools out of the image.** The server never loads `tar`, `node-gyp` or `prebuild-install` (measured), and about 19 MB of `sqlite3` is compiler leftovers. Removing them saves space and future scanner noise. `@kubernetes/client-node` (62 MB of 148 MB) is the other big part (SV8).
+1. **Turn on Dependabot security updates** (Settings > Advanced Security; currently off). The weekly update PRs described below cover the packages in `package.json`. Indirect ones, such as `body-parser` and `tar`, only get a PR from this setting.
+2. **Rebuild and publish the image regularly.** Node and Alpine fixes only arrive with a new build. This is not automated, because it would publish `latest` without anyone checking it.
 3. **Uploaded icons are never deleted** when an app or bookmark is deleted or gets another icon (verified), and they are not in the backup export.
 4. **`access.log` grows forever.** Add rotation by size.
 5. **Check setting values on save and import.** An unknown `useOrdering` makes `/api/apps` fail for everyone (verified). Only an admin or an imported backup can set it.
 6. **Move the login token from `localStorage` to an `HttpOnly` cookie** (the open part of S6).
 7. **Pin GitHub Actions to commit hashes,** at least in the workflow that holds the Docker Hub token.
 
+### Follow-up: update PRs and a smaller image
+
+**Dependabot** (`.github/dependabot.yml`) opens weekly PRs for the server, the client and the GitHub Actions. 15 packages had become vulnerable in under three months with nothing reporting it.
+
+- Minor and patch updates are grouped into one PR per side, and each major version gets its own. Nothing merges automatically.
+- New releases are taken after 7 days, so a hijacked package has time to be noticed. Security updates don't wait.
+- Docker is left out: the images use the moving tag `node:24-alpine`, so Dependabot could only propose a new major version.
+
+**Build tools are removed from both images** by `.docker/prune-node-modules.js`, run after the install step.
+
+- `sqlite3` lists `tar`, `node-gyp`, `prebuild-install` and `node-addon-api` as normal dependencies, so `npm ci --omit=dev` installs them, but the server never loads them (measured).
+- The script walks the dependency tree from `package.json`, skips those four, and deletes every package nothing else needs (39 today), plus `sqlite3`'s sources and compiler output. A list of names to delete would have gone stale as dependencies change.
+- The build then loads `sqlite3` and the Kubernetes client, so a wrong removal fails the build instead of the running server.
+
+| Multi-arch image, x64 | Before | After |
+|---|---|---|
+| `node_modules` | 148 MB | 118 MB |
+| Image | 439 MB | 396 MB |
+
+`@kubernetes/client-node` is now more than half of `node_modules` and is still included, because Kubernetes discovery needs it (SV8).
+
 ### Verification
 
-261/261 server tests (11 new), client build and type check clean. On a patched server that used the compiled SQLite and the unpatched copy's data folder, a Chromium run covered login with a good and a bad password, creating apps, a malicious SVG icon (still sanitized), the settings pages, saving a setting, and the live connection.
+263/263 server tests (13 new), client build and type check clean. On a patched server that used the compiled SQLite and the unpatched copy's data folder, a Chromium run covered login with a good and a bad password, creating apps, a malicious SVG icon (still sanitized), the settings pages, saving a setting, and the live connection. The same checks pass in containers made from both Dockerfiles, started with only a Docker secret as the password; `docker stop` takes under 0.1 s.
 
 ## Feature comparison (researched 2026-10-10)
 
