@@ -37,13 +37,13 @@ const writeSafetyBackup = async () => {
 
 // Merge imported config over current config.json (known keys only, same as
 // PUT /api/config), preserving live secrets (the
-// export omits them, so a naive merge would blank them out). Refresh the cache.
+// export omits them, so a naive merge would blank them out).
 const restoreConfig = async (importedConfig = {}) => {
-  const current = await loadConfig();
-  const merged = { ...current, ...pickKnownKeys(current, importedConfig) };
-  for (const key of SECRET_KEYS) merged[key] = current[key];
-  new File('data/config.json').write(merged, true);
-  loadConfig.setCache(merged);
+  await loadConfig.update((current) => {
+    const merged = { ...current, ...pickKnownKeys(current, importedConfig) };
+    for (const key of SECRET_KEYS) merged[key] = current[key];
+    return merged;
+  });
 };
 
 // Replace all DB rows + file-backed sources from a validated envelope.
