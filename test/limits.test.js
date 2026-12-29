@@ -41,3 +41,10 @@ test('backup import accepts a ~2 MB body and reaches auth (401, not 413)', async
   const res = await post('/api/backup/import', big);
   assert.strictEqual(res.status, 401);
 });
+
+test('a request without a body gets a 400, not a 500', async () => {
+  for (const path of ['/api/auth', '/api/auth/validate']) {
+    const res = await fetch(`${base}${path}`, { method: 'POST' });
+    assert.strictEqual(res.status, 400, path);
+  }
+});
