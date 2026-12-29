@@ -22,8 +22,10 @@ const migrator = createMigrator({
 
 const connectDB = async () => {
   try {
-    backupDB();
+    // Checked before connecting, which creates the file on a fresh install.
+    const dbExists = fs.existsSync('./data/db.sqlite');
     await sequelize.authenticate();
+    if (dbExists) await backupDB(sequelize);
 
     // FKs for connection
     await sequelize.query('PRAGMA foreign_keys = ON;');
@@ -67,7 +69,15 @@ const connectDB = async () => {
   }
 };
 
+// Move everything from the write-ahead log into db.sqlite, then close, so the
+// file is complete on its own (for example for a copy of the data folder).
+const closeDB = async () => {
+  await sequelize.query('PRAGMA wal_checkpoint(TRUNCATE);');
+  await sequelize.close();
+};
+
 module.exports = {
   connectDB,
+  closeDB,
   sequelize,
 };

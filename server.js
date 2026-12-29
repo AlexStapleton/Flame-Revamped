@@ -1,12 +1,16 @@
 require('dotenv').config();
 const http = require('http');
 
+// Docker secrets first: they can set PASSWORD and SECRET, which are read below.
+const initDockerSecrets = require('./utils/init/initDockerSecrets');
+initDockerSecrets();
+
 // Secret stuff 
 const { initializeSecret } = require('./utils/secret');
 initializeSecret();
 
 // Database
-const { connectDB } = require('./db');
+const { connectDB, closeDB } = require('./db');
 const associateModels = require('./models/associateModels');
 
 // Server
@@ -14,6 +18,7 @@ const api = require('./api');
 const jobs = require('./utils/jobs');
 const Socket = require('./Socket');
 const Sockets = require('./Sockets');
+const createShutdown = require('./utils/shutdown');
 
 // Utils
 const initApp = require('./utils/init');
@@ -77,4 +82,8 @@ const logger = new Logger();
       `Server is running on port ${PORT} in ${process.env.NODE_ENV} mode`
     );
   });
+
+  const shutdown = createShutdown({ server, closeDb: closeDB });
+  process.on('SIGTERM', shutdown);
+  process.on('SIGINT', shutdown);
 })();
