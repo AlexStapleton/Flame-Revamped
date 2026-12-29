@@ -6,6 +6,10 @@ on:
   push:
     branches: [main]
 
+# The jobs only read the code; the default token can have more rights.
+permissions:
+  contents: read
+
 jobs:
   server:
     name: Server tests
