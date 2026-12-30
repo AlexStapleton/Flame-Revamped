@@ -32,7 +32,7 @@ jobs:
       contents: read
     steps:
       - name: Checkout
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
 
       # Log in BEFORE setting up QEMU. setup-qemu-action pulls
       # tonistiigi/binfmt from Docker Hub; doing it while authenticated avoids
