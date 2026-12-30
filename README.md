@@ -44,8 +44,8 @@ Images are on Docker Hub as [`alexstapo/flame-revamped`](https://hub.docker.com/
 | Tag | Meaning |
 |-----|---------|
 | `latest` | The newest release |
-| `2.0` | The newest 2.0.x release |
-| `2.0.0` | Exactly that release |
+| `2.1` | The newest 2.1.x release |
+| `2.1.1` | Exactly that release |
 
 ```sh
 docker run -d \

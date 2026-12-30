@@ -551,7 +551,7 @@ Unless marked otherwise, times are from a fast x86 host; expect roughly 5–10×
   - **Login and logout:** the widgets appear and disappear without a reload.
   - **Earlier security fixes:** the S1 SVG XSS is still blocked, `javascript:` URLs return 400, and there are 0 CSP violations.
 
-## Security review, December 2026 (v2.0.0 + unreleased)
+## Security review, December 2026 (fixed in v2.1.1)
 
 Checked on 2026-12-29 against `main` at 0d6221d.
 
