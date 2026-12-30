@@ -1,15 +1,16 @@
-### Unreleased
-Weather and Pi-hole are now only shown to logged-in users, and calendars are hidden from visitors by default.
+### v2.1.1 (2026-12-30)
+Security release. **Update if other people or the internet can reach your Flame:** in every earlier version, anyone who can open the page can make the server run out of memory without logging in.
 
 **Upgrade notes**
-- Visitors who aren't logged in no longer see the weather or Pi-hole widgets. This is enforced by the server, not just hidden: `/api/weather` and `/api/pihole` return nothing to them, the visitor copy of the settings leaves out the weather key, location and Pi-holes, and the live weather connection (`/socket`) only sends updates after it authenticates with the login token. There is no setting to show them to visitors.
-- Calendars are hidden from visitors by default. Existing installs are switched to hidden once on upgrade, because earlier versions stored "visible" for everyone. To show events to visitors, set Settings > Calendar > "Visitors who aren't logged in" to "See events"; that choice is kept from then on.
+- Pull the new image; nothing else to do. It also includes the December 2026 Node.js security release (24.24.0).
+- If you worked around the Docker secret problem below by also setting `PASSWORD` in the environment, you can remove that now.
 
 **Security** (details in [docs/SECURITY_PERFORMANCE_REVIEW.md](docs/SECURITY_PERFORMANCE_REVIEW.md), "Security review, December 2026")
 - Updated every package with a known vulnerability (15 across server and client). The most important is `ws` (CVE-2026-140009): anyone who could reach Flame could make it run out of memory without logging in. `body-parser` (CVE-2026-111181), `multer`, `undici`, DOMPurify, React Router and Vite are updated too.
 - `node-schedule` is removed, because its `cron-parser` dependency has an advisory with no compatible fix. Its two fixed intervals now use a small built-in timer.
 - The Docker image no longer contains the tools that build SQLite (39 packages, including `tar` and `node-gyp`), which the server never used. It is about 10% smaller.
 - Dependabot now opens weekly pull requests for outdated packages.
+- helmet 9, with exactly the same security headers as before.
 - Visitors who aren't logged in no longer get the Docker host or a custom update URL from `/api/config` and `/api/version/latest`. Both can name internal servers.
 
 **Fixes**
@@ -19,6 +20,14 @@ Weather and Pi-hole are now only shown to logged-in users, and calendars are hid
 - Two settings saves at the same moment are both kept. Before, the second undid the first. `config.json` is also replaced in one step, so a crash while saving can't leave it half written.
 - An icon over the 5 MB limit is refused with a clear 413 error, and a login request without a body gets a 400. Both used to be 500 errors.
 - Deleting a category deletes its bookmarks in the same transaction.
+
+### v2.1.0 (2026-11-07)
+Weather and Pi-hole are now only shown to logged-in users, and calendars are hidden from visitors by default.
+
+**Upgrade notes**
+- The published v2.1.0 image reports its version as 2.0.0, because the tag was created without a version bump. v2.1.1 includes everything in 2.1.0.
+- Visitors who aren't logged in no longer see the weather or Pi-hole widgets. This is enforced by the server, not just hidden: `/api/weather` and `/api/pihole` return nothing to them, the visitor copy of the settings leaves out the weather key, location and Pi-holes, and the live weather connection (`/socket`) only sends updates after it authenticates with the login token. There is no setting to show them to visitors.
+- Calendars are hidden from visitors by default. Existing installs are switched to hidden once on upgrade, because earlier versions stored "visible" for everyone. To show events to visitors, set Settings > Calendar > "Visitors who aren't logged in" to "See events"; that choice is kept from then on.
 
 **Performance**
 - Calendars: a large feed (several years of history) could freeze the whole server while it was parsed, for up to about a minute on a 10 MB feed, every 5 minutes. Parsing is now about 100 times faster (10 MB: 46 s to 0.5 s). Each calendar is cached for 15 minutes, a feed that hasn't changed (HTTP 304 or identical content) isn't parsed again, and calendars are parsed one at a time.
