@@ -1,0 +1,47 @@
+# Weekly update PRs. CI (tests, client build, type check) runs on each one, and
+# nothing is merged automatically.
+#
+# Security fixes for indirect dependencies (a package's own packages) need
+# "Dependabot security updates" turned on under Settings > Advanced Security.
+#
+# Docker is left out on purpose: the images use the moving tag node:24-alpine,
+# so every build already gets the newest Node 24 and Alpine. Changing the major
+# version should be a decision.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    # Wait before taking a new release, so a hijacked package has time to be
+    # noticed. Does not delay security updates.
+    cooldown:
+      default-days: 7
+    groups:
+      # One PR for the routine updates; each major version gets its own.
+      server-minor-and-patch:
+        update-types: [minor, patch]
+
+  - package-ecosystem: npm
+    directory: /client
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    ignore:
+      # Follows the Node version in use (24), not the newest one.
+      - dependency-name: '@types/node'
+        update-types: ['version-update:semver-major']
+    groups:
+      client-minor-and-patch:
+        update-types: [minor, patch]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      actions:
+        patterns: ['*']

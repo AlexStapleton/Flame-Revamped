@@ -1,8 +1,8 @@
 const { test } = require('node:test');
 const assert = require('node:assert');
-const File = require('../utils/File');
 const loadConfig = require('../utils/loadConfig');
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
 const { restoreConfig, writeCustomCss } = require('../utils/backup/restore');
 
@@ -12,7 +12,16 @@ test('restoreConfig drops unknown keys, applies known ones, preserves secrets', 
     hideSearch: false,
     WEATHER_API_KEY: 'live-secret',
   });
-  const write = t.mock.method(File.prototype, 'write', () => {});
+  // config.json is found relative to the working directory: use a temp one so
+  // the test never touches a real data folder.
+  const cwd = process.cwd();
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'flame-restore-'));
+  fs.mkdirSync(path.join(dir, 'data'));
+  process.chdir(dir);
+  t.after(() => {
+    process.chdir(cwd);
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
 
   await restoreConfig({
     customTitle: 'Imported',
@@ -20,7 +29,7 @@ test('restoreConfig drops unknown keys, applies known ones, preserves secrets', 
     evil: 'x',
   });
 
-  const [written] = write.mock.calls[0].arguments;
+  const written = JSON.parse(fs.readFileSync('data/config.json', 'utf8'));
   assert.strictEqual(written.customTitle, 'Imported');
   assert.strictEqual(written.hideSearch, false);
   assert.strictEqual(written.WEATHER_API_KEY, 'live-secret');

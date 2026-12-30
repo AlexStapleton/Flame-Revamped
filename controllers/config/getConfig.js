@@ -6,7 +6,8 @@ const loadConfig = require('../../utils/loadConfig');
 // Weather and Pi-hole are only shown to logged-in users, so guests get no
 // weather key (the widget's "configured" signal), no location and no Pi-holes.
 // For calendars, guests get id, name and color (nothing at all when
-// calendarHideFromGuests is on); the iCal links are secrets.
+// calendarHideFromGuests is on); the iCal links are secrets. The Docker host
+// and the custom update URL can name internal servers, so guests don't get them.
 // Returns a shallow copy — never mutates the cached config. Pure + testable.
 const maskConfigForViewer = (config, isAuthenticated) => {
   if (isAuthenticated) return config;
@@ -15,6 +16,8 @@ const maskConfigForViewer = (config, isAuthenticated) => {
     WEATHER_API_KEY: '',
     lat: 0,
     long: 0,
+    dockerHost: '',
+    updateUrl: '',
     piholes: [],
     PIHOLE_SECRETS: {},
     calendars:

@@ -11,6 +11,10 @@ FROM node:24-alpine AS serverbuilder
 WORKDIR /app
 COPY package*.json ./
 RUN npm ci --omit=dev
+# Drop the build tools and sources, then check that what is left loads.
+COPY .docker/prune-node-modules.js /tmp/
+RUN node /tmp/prune-node-modules.js /app \
+    && node -e "require('sqlite3'); import('@kubernetes/client-node')"
 
 # ---- Stage 3: assemble the final runtime image ----
 FROM node:24-alpine

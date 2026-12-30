@@ -124,6 +124,12 @@ api.use(
 // Every other route, including unauthenticated ones, is capped at 100 kb.
 api.use('/api/backup/import', express.json({ limit: '10mb' }));
 api.use(express.json({ limit: '100kb' }));
+// Express 5 leaves req.body undefined when a request has no JSON body, which
+// made handlers throw (500). Give them an empty object to validate instead.
+api.use((req, res, next) => {
+  if (req.body === undefined) req.body = {};
+  next();
+});
 
 // Link controllers with routes
 api.use('/api/apps', require('./routes/apps'));

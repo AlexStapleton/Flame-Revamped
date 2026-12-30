@@ -36,6 +36,11 @@ RUN --mount=type=cache,target=/root/.npm \
     npm ci --omit=dev --ignore-scripts \
     && cd node_modules/sqlite3 && npm run rebuild
 
+# Drop the build tools and compiler output, then check that what is left loads.
+COPY .docker/prune-node-modules.js /tmp/
+RUN node /tmp/prune-node-modules.js /app \
+    && node -e "require('sqlite3'); import('@kubernetes/client-node')"
+
 # Bring in server sources
 COPY . .
 

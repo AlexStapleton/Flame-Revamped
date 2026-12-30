@@ -37,3 +37,11 @@ test('does not mutate the source config (cache stays intact)', () => {
   maskConfigForViewer(cfg, false);
   assert.strictEqual(cfg.WEATHER_API_KEY, 'secret');
 });
+
+test('hides the Docker host and custom update URL from guests only', () => {
+  const cfg = { dockerHost: 'http://10.0.0.5:2375', updateUrl: 'https://git.internal/pkg.json' };
+  const guest = maskConfigForViewer(cfg, false);
+  assert.strictEqual(guest.dockerHost, '');
+  assert.strictEqual(guest.updateUrl, '');
+  assert.deepStrictEqual(maskConfigForViewer(cfg, true), cfg);
+});

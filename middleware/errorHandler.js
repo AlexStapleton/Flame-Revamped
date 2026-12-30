@@ -1,8 +1,16 @@
-const ErrorResponse = require('../utils/ErrorResponse');
 const Logger = require('../utils/Logger');
 const logger = new Logger();
 
+// Upload errors from multer carry a code but no HTTP status, so a file over the
+// limit used to come back as a 500.
+const withUploadStatus = (err) => {
+  if (!err || err.name !== 'MulterError') return err;
+  err.statusCode = err.code === 'LIMIT_FILE_SIZE' ? 413 : 400;
+  return err;
+};
+
 const errorHandler = (err, req, res, next) => {
+  withUploadStatus(err);
   const realMessage = err && err.message ? err.message : 'Server Error';
 
   // Always log the real message for operators.

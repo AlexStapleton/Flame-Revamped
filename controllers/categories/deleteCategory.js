@@ -2,6 +2,7 @@ const asyncWrapper = require('../../middleware/asyncWrapper');
 const ErrorResponse = require('../../utils/ErrorResponse');
 const Category = require('../../models/Category');
 const Bookmark = require('../../models/Bookmark');
+const { sequelize } = require('../../db');
 
 // @desc      Delete category
 // @route     DELETE /api/categories/:id
@@ -9,12 +10,6 @@ const Bookmark = require('../../models/Bookmark');
 const deleteCategory = asyncWrapper(async (req, res, next) => {
   const category = await Category.findOne({
     where: { id: req.params.id },
-    include: [
-      {
-        model: Bookmark,
-        as: 'bookmarks',
-      },
-    ],
   });
 
   if (!category) {
@@ -26,14 +21,11 @@ const deleteCategory = asyncWrapper(async (req, res, next) => {
     );
   }
 
-  category.bookmarks.forEach(async (bookmark) => {
-    await Bookmark.destroy({
-      where: { id: bookmark.id },
-    });
-  });
-
-  await Category.destroy({
-    where: { id: req.params.id },
+  // One transaction, awaited: the bookmarks used to be deleted in the
+  // background, where a database error would have crashed the server.
+  await sequelize.transaction(async (transaction) => {
+    await Bookmark.destroy({ where: { categoryId: category.id }, transaction });
+    await category.destroy({ transaction });
   });
 
   res.status(200).json({
