@@ -41,7 +41,30 @@ Add both:
 
 ## Publishing a release
 
-Tag a commit and push the tag — the workflow does the rest:
+1. Merge a pull request that sets the new version in `package.json` and
+   `client/package.json` and adds a `### vX.Y.Z (date)` section to `CHANGELOG.md`.
+2. The [Release workflow](../.github/workflows/release.yml) runs the tests and then
+   waits. Open the run under **Actions → Release**, click **Review deployments**,
+   tick `release` and click **Approve and deploy**.
+3. It publishes the image, then creates the `vX.Y.Z` tag and a GitHub Release with
+   the changelog section as its notes.
+
+If the version already has a tag, nothing happens. Nothing is published either when
+the two versions differ, the changelog section is missing, or the approval below isn't
+set up. **Actions → Release → Run workflow** (branch `main`) tries again.
+
+### One-time setup of the approval
+
+1. Go to **Settings → Environments → New environment** and name it `release`.
+2. Tick **Required reviewers**, add yourself, and leave **Prevent self-review** off
+   (otherwise you can't approve a release you merged yourself).
+3. Click **Save protection rules**.
+
+### By hand
+
+Pushing a tag, or publishing a release on GitHub with a new tag, still works and does
+**not** ask for approval. Update the version numbers first, or the image reports the
+old one:
 
 ```sh
 git tag v1.0.0
