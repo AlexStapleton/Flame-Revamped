@@ -1,20 +1,15 @@
 name: Release
 
-# Publishes a release when a new version number lands on main:
+# Publishes the version in package.json. Runs only when started, from the
+# Actions page ("Run workflow", branch main) or through the API:
 #   check    is there a version in package.json that has no tag yet?
 #   tests    the same jobs as CI
-#   approve  waits for a person (the "release" environment's required reviewer)
 #   image    builds and pushes the Docker image
 #   release  creates the tag and the GitHub Release from CHANGELOG.md
 #
-# To release: merge a PR that changes the version and the changelog, then
-# approve the run. Setup and details: docs/DOCKER_PUBLISH.md.
+# Merging never publishes anything by itself. Details: docs/DOCKER_PUBLISH.md.
 
 on:
-  push:
-    branches: [main]
-    paths: [package.json]
-  # To try again, or to release a version that is already on main.
   workflow_dispatch:
 
 permissions:
@@ -29,9 +24,6 @@ jobs:
     name: Check for a new version
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      actions: read # to read the environment's settings
     outputs:
       version: ${{ steps.info.outputs.version }}
       new: ${{ steps.tag.outputs.new }}
@@ -46,24 +38,11 @@ jobs:
           # Only an empty answer means "no such tag"; a failed lookup stops here.
           found=$(git ls-remote origin "refs/tags/$TAG")
           if [ -n "$found" ]; then
-            echo "$TAG already exists, nothing to release."
+            echo "$TAG already exists, so there is nothing to release."
             echo "new=false" >> "$GITHUB_OUTPUT"
           else
             echo "$TAG is new."
             echo "new=true" >> "$GITHUB_OUTPUT"
-          fi
-      # GitHub silently creates a missing environment without any reviewers, and
-      # the approve job would then pass by itself. Refuse to continue instead.
-      - name: Check that a release needs approval
-        if: steps.tag.outputs.new == 'true'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          reviewers=$(gh api "repos/$GITHUB_REPOSITORY/environments/release" \
-            --jq '[.protection_rules[] | select(.type == "required_reviewers") | .reviewers[]] | length') || reviewers=0
-          if ! [ "$reviewers" -gt 0 ] 2>/dev/null; then
-            echo "::error::The \"release\" environment has no required reviewer, so nothing was published. Set it up as described in docs/DOCKER_PUBLISH.md, then run this workflow again."
-            exit 1
           fi
 
   tests:
@@ -71,17 +50,8 @@ jobs:
     if: needs.check.outputs.new == 'true'
     uses: ./.github/workflows/ci.yml
 
-  approve:
-    name: Approve v${{ needs.check.outputs.version }}
-    needs: [check, tests]
-    runs-on: ubuntu-latest
-    environment: release
-    permissions: {}
-    steps:
-      - run: echo "Approved."
-
   image:
-    needs: [check, approve]
+    needs: [check, tests]
     uses: ./.github/workflows/docker-publish.yml
     with:
       version: v${{ needs.check.outputs.version }}

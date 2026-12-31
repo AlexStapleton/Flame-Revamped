@@ -4,7 +4,7 @@ name: Build and publish Docker image
 # Triggers:
 #   - pushing a version tag like v1.0.0  -> publishes :1.0.0, :1.0 and :latest
 #   - manual "Run workflow" button       -> publishes the tag you type (default :latest)
-#   - called by release.yml, after approval -> same tags as for a version tag
+#   - called by release.yml                 -> same tags as for a version tag
 #
 # Requires two repository secrets (Settings -> Secrets and variables -> Actions):
 #   DOCKERHUB_USERNAME  your Docker Hub username

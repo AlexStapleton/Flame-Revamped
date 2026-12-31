@@ -2,7 +2,7 @@
 //   node .github/scripts/release-info.js <notes file>
 // Prints version=X.Y.Z and writes that version's CHANGELOG.md section to the
 // notes file. Fails when the version numbers disagree or the changelog has no
-// section for it, so a half-prepared release never gets as far as an approval.
+// section for it, so a half-prepared release is never published.
 const fs = require('fs');
 const path = require('path');
 
