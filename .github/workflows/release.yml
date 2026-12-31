@@ -1,0 +1,78 @@
+name: Release
+
+# Publishes the version in package.json. Runs only when started, from the
+# Actions page ("Run workflow", branch main) or through the API:
+#   check    is there a version in package.json that has no tag yet?
+#   tests    the same jobs as CI
+#   image    builds and pushes the Docker image
+#   release  creates the tag and the GitHub Release from CHANGELOG.md
+#
+# Merging never publishes anything by itself. Details: docs/DOCKER_PUBLISH.md.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  check:
+    name: Check for a new version
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.info.outputs.version }}
+      new: ${{ steps.tag.outputs.new }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: info
+        run: node .github/scripts/release-info.js >> "$GITHUB_OUTPUT"
+      - id: tag
+        env:
+          TAG: v${{ steps.info.outputs.version }}
+        run: |
+          # Only an empty answer means "no such tag"; a failed lookup stops here.
+          found=$(git ls-remote origin "refs/tags/$TAG")
+          if [ -n "$found" ]; then
+            echo "$TAG already exists, so there is nothing to release."
+            echo "new=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "$TAG is new."
+            echo "new=true" >> "$GITHUB_OUTPUT"
+          fi
+
+  tests:
+    needs: check
+    if: needs.check.outputs.new == 'true'
+    uses: ./.github/workflows/ci.yml
+
+  image:
+    needs: [check, tests]
+    uses: ./.github/workflows/docker-publish.yml
+    with:
+      version: v${{ needs.check.outputs.version }}
+    secrets:
+      DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+      DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+
+  # Last, so a failed image build doesn't leave a release without an image.
+  # A tag created with the workflow's own token doesn't start docker-publish.yml
+  # a second time.
+  release:
+    name: Create the tag and release
+    needs: [check, image]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: v${{ needs.check.outputs.version }}
+        run: |
+          node .github/scripts/release-info.js notes.md
+          gh release create "$TAG" --target "$GITHUB_SHA" --title "$TAG" --notes-file notes.md --latest

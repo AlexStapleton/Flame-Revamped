@@ -41,7 +41,20 @@ Add both:
 
 ## Publishing a release
 
-Tag a commit and push the tag — the workflow does the rest:
+1. Merge a pull request that sets the new version in `package.json` and
+   `client/package.json` and adds a `### vX.Y.Z (date)` section to `CHANGELOG.md`.
+2. Start the [Release workflow](../.github/workflows/release.yml): **Actions → Release →
+   Run workflow**, branch `main`. Merging alone doesn't publish anything.
+3. It runs the tests, publishes the image, then creates the `vX.Y.Z` tag and a GitHub
+   Release with the changelog section as its notes.
+
+If the version already has a tag, nothing happens. It stops without publishing when the
+two versions differ, the changelog section is missing, or a test fails.
+
+### By hand
+
+Pushing a tag, or publishing a release on GitHub with a new tag, still works. Update
+the version numbers first, or the image reports the old one:
 
 ```sh
 git tag v1.0.0

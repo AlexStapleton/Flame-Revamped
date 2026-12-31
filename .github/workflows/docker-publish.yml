@@ -4,6 +4,7 @@ name: Build and publish Docker image
 # Triggers:
 #   - pushing a version tag like v1.0.0  -> publishes :1.0.0, :1.0 and :latest
 #   - manual "Run workflow" button       -> publishes the tag you type (default :latest)
+#   - called by release.yml                 -> same tags as for a version tag
 #
 # Requires two repository secrets (Settings -> Secrets and variables -> Actions):
 #   DOCKERHUB_USERNAME  your Docker Hub username
@@ -20,6 +21,17 @@ on:
         description: 'Image tag to publish (e.g. latest or v1.0.0)'
         required: false
         default: 'latest'
+  workflow_call:
+    inputs:
+      version:
+        description: 'Version to publish, e.g. v1.0.0'
+        required: true
+        type: string
+    secrets:
+      DOCKERHUB_USERNAME:
+        required: true
+      DOCKERHUB_TOKEN:
+        required: true
 
 env:
   # Docker Hub repository name (created under your DOCKERHUB_USERNAME account).
@@ -55,11 +67,12 @@ jobs:
         uses: docker/metadata-action@v6
         with:
           images: ${{ secrets.DOCKERHUB_USERNAME }}/${{ env.IMAGE_NAME }}
+          # `version` is only set by release.yml; when empty, the git tag is used.
           tags: |
-            type=semver,pattern={{version}}
-            type=semver,pattern={{major}}.{{minor}}
-            type=raw,value=latest,enable=${{ startsWith(github.ref, 'refs/tags/v') }}
-            type=raw,value=${{ github.event.inputs.tag }},enable=${{ github.event_name == 'workflow_dispatch' }}
+            type=semver,pattern={{version}},value=${{ inputs.version }}
+            type=semver,pattern={{major}}.{{minor}},value=${{ inputs.version }}
+            type=raw,value=latest,enable=${{ startsWith(github.ref, 'refs/tags/v') || inputs.version != '' }}
+            type=raw,value=${{ github.event.inputs.tag }},enable=${{ github.event.inputs.tag != '' }}
 
       # Multi-arch via Dockerfile.multiarch (node:24-alpine, with build tools in
       # the builder stage so the native sqlite3 module compiles for arm64 under

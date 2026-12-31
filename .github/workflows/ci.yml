@@ -1,10 +1,12 @@
 name: CI
 
-# Runs on every PR and on pushes to main: server unit tests + client build.
+# Runs on every PR, on pushes to main and before a release (release.yml): server
+# unit tests + client build.
 on:
   pull_request:
   push:
     branches: [main]
+  workflow_call:
 
 # The jobs only read the code; the default token can have more rights.
 permissions:
